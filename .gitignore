@@ -1,3 +1,8 @@
 target/
 benches/target/
 benches/Cargo.lock
+.lake/
+.tools/
+proofs/**/.lake/
+proofs/**/.tools/
+proofs/**/fixture/target/
