@@ -1,11 +1,13 @@
+[workspace]
+
 [package]
 name = "keccak-avx512-x86-fixture"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 publish = false
 
 [dependencies]
-slhdsa = { path = "../../../rust", default-features = false, features = ["hazmat", "simd"] }
+keccak = { path = "../../../../keccak", default-features = false }
 
 [profile.release]
 opt-level = 3

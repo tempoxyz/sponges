@@ -2,17 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export CARGO_BUILD_JOBS=1
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 if (( $# > 1 )); then echo "usage: $0 [target-directory]" >&2; exit 2; fi
 target_dir="${1:-$PWD/fixture/target}"
-repo_root="$(cd ../.. && pwd)"
+repo_root="$(cd ../../.. && pwd)"
 flags=(
   -C target-cpu=x86-64 -C target-feature=-avx,-avx2 -C relocation-model=static
   -C link-arg=-nostdlib -C link-arg=-static -C link-arg=-no-pie
-  -C link-arg=-Wl,-e,rust_pq_shake256_entry -C link-arg=-Wl,--build-id=none
+  -C link-arg=-Wl,-e,keccak_f1600_entry -C link-arg=-Wl,--build-id=none
+  --cfg 'keccak_backend="soft"'
   # rustc applies the last matching prefix: $PWD (this suite) inside $repo_root inside $HOME.
   "--remap-path-prefix=$HOME=/home/build" "--remap-path-prefix=$repo_root=/src"
-  "--remap-path-prefix=$PWD=/rust-pq-x86"
+  "--remap-path-prefix=$PWD=/keccak-x86"
 )
 printf -v CARGO_ENCODED_RUSTFLAGS '%s\x1f' "${flags[@]}"
 export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS%$'\x1f'}"

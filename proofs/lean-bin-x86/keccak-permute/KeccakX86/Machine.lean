@@ -28,11 +28,13 @@ inductive Op where
   | xorRR (d s : Nat)
   | andRR (d s : Nat)
   | xorRM (d : Nat) (a : Addr)
+  | andRM (d : Nat) (a : Addr)
   | xorMR (a : Addr) (s : Nat)
   | subSP (k : Nat)
   | addSP (k : Nat)
   | notR (d : Nat)
   | rolRI (d k : Nat)
+  | rolMI (a : Addr) (k : Nat)
   | nop
 
 def Op.toInstr : Op → Instr
@@ -45,11 +47,13 @@ def Op.toInstr : Op → Instr
   | .xorRR d s => .alu .xor 64 (.reg d) (.loc (.reg s))
   | .andRR d s => .alu .and 64 (.reg d) (.loc (.reg s))
   | .xorRM d a => .alu .xor 64 (.reg d) (.loc (.mem a))
+  | .andRM d a => .alu .and 64 (.reg d) (.loc (.mem a))
   | .xorMR a s => .alu .xor 64 (.mem a) (.loc (.reg s))
   | .subSP k => .alu .sub 64 (.reg 4) (.imm k)
   | .addSP k => .alu .add 64 (.reg 4) (.imm k)
   | .notR d => .unary .not 64 (.reg d)
   | .rolRI d k => .shift .rol 64 (.reg d) (.imm k)
+  | .rolMI a k => .shift .rol 64 (.mem a) (.imm k)
   | .nop => .nop
 
 /-- A guess at the `Op` behind an instruction. Only used through the check `op.toInstr = i`. -/
@@ -63,11 +67,13 @@ def Op.ofInstr : Instr → Option Op
   | .alu .xor _ (.reg d) (.loc (.reg s)) => some (.xorRR d s)
   | .alu .and _ (.reg d) (.loc (.reg s)) => some (.andRR d s)
   | .alu .xor _ (.reg d) (.loc (.mem a)) => some (.xorRM d a)
+  | .alu .and _ (.reg d) (.loc (.mem a)) => some (.andRM d a)
   | .alu .xor _ (.mem a) (.loc (.reg s)) => some (.xorMR a s)
   | .alu .sub _ (.reg _) (.imm k) => some (.subSP k)
   | .alu .add _ (.reg _) (.imm k) => some (.addSP k)
   | .unary .not _ (.reg d) => some (.notR d)
   | .shift .rol _ (.reg d) (.imm k) => some (.rolRI d k)
+  | .shift .rol _ (.mem a) (.imm k) => some (.rolMI a k)
   | .nop => some .nop
   | _ => none
 
@@ -102,7 +108,7 @@ def cellOf (cfg : Cfg) (A : Abs) (a : Addr) : Option Cell :=
     | none => none
     | some r =>
       if r = 4 then
-        if (8 * A.sp + a.disp) % 2 ^ 64 % 8 = 0 ∧ (8 * A.sp + a.disp) % 2 ^ 64 / 8 < 31 then
+        if (8 * A.sp + a.disp) % 2 ^ 64 % 8 = 0 ∧ (8 * A.sp + a.disp) % 2 ^ 64 / 8 < 32 then
           some (.slot ((8 * A.sp + a.disp) % 2 ^ 64 / 8)) else none
       else if r < 16 then
         match A.R r with
@@ -130,7 +136,7 @@ instance (r : Nat) : Decidable (okR r) := inferInstanceAs (Decidable (_ ∧ _))
 def aexec (cfg : Cfg) (A : Abs) : Op → Option Abs
   | .push r => if okR r ∧ 1 ≤ A.sp then
       some { A with S := upd A.S (A.sp - 1) (A.R r), sp := A.sp - 1 } else none
-  | .pop r => if okR r ∧ A.sp < 31 then
+  | .pop r => if okR r ∧ A.sp < 32 then
       some { A with R := upd A.R r (A.S A.sp), sp := A.sp + 1 } else none
   | .movRR d s => if okR d ∧ okR s then some { A with R := upd A.R d (A.R s) } else none
   | .movRM d a => if okR d then
@@ -141,13 +147,17 @@ def aexec (cfg : Cfg) (A : Abs) : Op → Option Abs
   | .andRR d s => if okR d ∧ okR s then some { A with R := upd A.R d (.and (A.R d) (A.R s)) } else none
   | .xorRM d a => if okR d then
       (cellOf cfg A a).map fun c => { A with R := upd A.R d (.xor (A.R d) (readCell cfg A c)) } else none
+  | .andRM d a => if okR d then
+      (cellOf cfg A a).map fun c => { A with R := upd A.R d (.and (A.R d) (readCell cfg A c)) } else none
   | .xorMR a s => if okR s then
       (cellOf cfg A a).bind fun c => writeCell A (.xor (readCell cfg A c) (A.R s)) c else none
   | .subSP k => if k % 8 = 0 ∧ k / 8 ≤ A.sp then some { A with sp := A.sp - k / 8 } else none
-  | .addSP k => if k % 8 = 0 ∧ A.sp + k / 8 ≤ 31 then some { A with sp := A.sp + k / 8 } else none
+  | .addSP k => if k % 8 = 0 ∧ A.sp + k / 8 ≤ 32 then some { A with sp := A.sp + k / 8 } else none
   | .notR d => if okR d then some { A with R := upd A.R d (.not (A.R d)) } else none
   | .rolRI d k => if okR d ∧ k % 256 % 64 ≠ 0 then
       some { A with R := upd A.R d (.rol (A.R d) (k % 256 % 64)) } else none
+  | .rolMI a k => if k % 256 % 64 ≠ 0 then
+      (cellOf cfg A a).bind fun c => writeCell A (.rol (readCell cfg A c) (k % 256 % 64)) c else none
   | .nop => some A
 
 /-- Run the interpreter from code offset `pc` until offset `stop`. -/

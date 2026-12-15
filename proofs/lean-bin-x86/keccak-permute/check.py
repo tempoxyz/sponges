@@ -23,6 +23,7 @@ from elfinfo import load_elf  # noqa: E402
 
 ELF_REL = 'x86_64-unknown-linux-gnu/release/keccak-permute-x86-fixture'
 HEADLINE = ['KeccakX86.permute_correct', 'KeccakX86.permute_nonvacuous',
+            'KeccakX86.permute_ct_trace', 'KeccakX86.permute_trace_det',
             'KeccakX86.checkAll_ok', 'KeccakX86.runA_sound', 'KeccakX86.body', 'KeccakX86.loop']
 ALLOWED_AXIOMS = {'propext', 'Quot.sound', 'Classical.choice'}
 FORBIDDEN = re.compile(r'\b(sorry|native_decide|bv_decide|admit|implemented_by|extern)\b|^\s*(private\s+)?axiom\s', re.M)

@@ -1,5 +1,5 @@
 /-
-The hypotheses of \`permute_correct\` are satisfiable: a concrete machine state (the
+The hypotheses of `permute_correct` are satisfiable: a concrete machine state (the
 round-constant table mapped read-only, a stack window and a buffer mapped writable) meets all of
 them, so the theorem is not vacuous.
 -/
@@ -15,10 +15,10 @@ def exP : Nat := 0x60000000
 def exMem : Memory :=
   { bytes := fun a => if rodataBase ≤ a ∧ a < rodataBase + 192
       then BitVec.ofNat 8 (rodata.getD (a - rodataBase) 0) else 0,
-    regions := [⟨rodataBase, 192, false⟩, ⟨exF, 248, true⟩, ⟨exP, 200, true⟩] }
+    regions := [⟨rodataBase, 192, false⟩, ⟨exF, 256, true⟩, ⟨exP, 200, true⟩] }
 
 def exState : State :=
-  { regs := fun r => if r = 4 then BitVec.ofNat 64 (exF + 240)
+  { regs := fun r => if r = 4 then BitVec.ofNat 64 (exF + 248)
       else if r = 7 then BitVec.ofNat 64 exP else 0,
     rip := BitVec.ofNat 64 base,
     flags := ⟨none, none, none, none, none, none⟩,
@@ -40,17 +40,17 @@ theorem ex_data : program.DataLoaded exMem := by
 theorem ex_setup : Setup exF exP exMem :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, ex_data⟩
 
-theorem ex_ret : exMem.readLE (exF + 240) 8 = 0 := by decide +kernel
+theorem ex_ret : exMem.readLE (exF + 248) 8 = 0 := by decide +kernel
 
 /-- The concrete state runs to its return address with the buffer permuted. -/
 theorem permute_nonvacuous : ∃ n s', (program.withExit 0).run n exState = .ok (.returned s') ∧
     lanesAt s'.mem exP = Spec.Keccak.permute (lanesAt exMem exP) := by
   have h := permute_correct exState exF exP ex_setup rfl rfl rfl
-    (by show OutCode (exMem.readLE (exF + 240) 8); rw [ex_ret]; left; decide)
-    (by show exMem.readLE (exF + 240) 8 < 2 ^ 47; rw [ex_ret]; decide)
+    (by show OutCode (exMem.readLE (exF + 248) 8); rw [ex_ret]; left; decide)
+    (by show exMem.readLE (exF + 248) 8 < 2 ^ 47; rw [ex_ret]; decide)
   obtain ⟨n, s', hrun, hl, -⟩ := h
   refine ⟨n, s', ?_, hl⟩
-  have : exState.mem.readLE (exF + 240) 8 = 0 := ex_ret
+  have : exState.mem.readLE (exF + 248) 8 = 0 := ex_ret
   rw [this] at hrun
   exact hrun
 

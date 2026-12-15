@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emit KeccakX86/Code.lean from the fixture ELF.
 
-Copies the exact bytes of the symbol slhdsa::shake256::permute (from .symtab) and of the
+Copies the exact bytes of the symbol keccak_f1600_entry (from .symtab) and of the
 .rodata section (the round-constant table the code reads) into Lean lists. Usage:
     python3 -I gen/emit_lean.py <elf> <out.lean>
 """
@@ -34,7 +34,7 @@ import Janus.Amd64.Run
 namespace KeccakX86
 open Janus.Amd64
 
-/-- Virtual address of `slhdsa::shake256::permute`. -/
+/-- Virtual address of `keccak_f1600_entry` (`keccak::backends::soft::keccak_p::<u64, 24>`). -/
 def base : Nat := {info['sym_addr']:#x}
 
 /-- The function's machine code, byte for byte. -/

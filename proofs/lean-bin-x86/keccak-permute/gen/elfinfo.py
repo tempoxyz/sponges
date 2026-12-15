@@ -1,11 +1,11 @@
 """Minimal ELF64 reader for the fixture (sections, .symtab lookup); no third-party modules."""
 import hashlib, re, struct
 
-# The verified function: `slhdsa::shake256::permute`.
+# The verified function: `keccak_f1600_entry` (inlining `keccak::backends::soft::keccak_p::<u64, 24>`).
 # Rust v0 names are given in canonical form: every `Cs_` stands for one crate disambiguator
 # `Cs<base-62>_`, which Cargo derives from the checkout path; the rest of the name must match
 # exactly and exactly one .symtab entry may match.
-SYMBOL = '_RNvNtCs_6slhdsa8shake2567permute'
+SYMBOL = 'keccak_f1600_entry'
 DISAMBIGUATOR = 'Cs[A-Za-z0-9]+_'
 SHF_ALLOC, SHT_NOBITS, SHT_SYMTAB, SHT_PROGBITS = 0x2, 8, 2, 1
 

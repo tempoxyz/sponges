@@ -6,3 +6,4 @@ import KeccakX86.Sound
 import KeccakX86.Segments
 import KeccakX86.Main
 import KeccakX86.Example
+import KeccakX86.CtTrace

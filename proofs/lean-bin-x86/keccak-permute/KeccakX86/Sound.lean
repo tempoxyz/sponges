@@ -12,7 +12,7 @@ set_option linter.unusedVariables false
 
 /-- The concrete facts an abstract run is interpreted against. -/
 structure Ctx where
-  /-- Address of frame slot 0 (the lowest of the 31 eight-byte slots). -/
+  /-- Address of frame slot 0 (the lowest of the 32 eight-byte slots). -/
   F : Nat
   /-- Address of the caller's 25-lane buffer. -/
   P : Nat
@@ -24,27 +24,27 @@ structure Ctx where
   ra : Nat
 
 structure WF (cfg : Cfg) (c : Ctx) : Prop where
-  fr : c.m0.accessible c.F 248 true = true
+  fr : c.m0.accessible c.F 256 true = true
   bu : c.m0.accessible c.P 200 true = true
-  disj : c.F + 248 ≤ c.P ∨ c.P + 200 ≤ c.F
+  disj : c.F + 256 ≤ c.P ∨ c.P + 200 ≤ c.F
   pv : c.env cfg.pv = BitVec.ofNat 64 c.P
   rc : cfg.rcOn = true → ((c.env cfg.rcv).toNat + cfg.rcDisp) % 2 ^ 64 = c.ra ∧
-    c.m0.accessible c.ra 8 false = true ∧ (c.ra + 8 ≤ c.F ∨ c.F + 248 ≤ c.ra) ∧
+    c.m0.accessible c.ra 8 false = true ∧ (c.ra + 8 ≤ c.F ∨ c.F + 256 ≤ c.ra) ∧
     (c.ra + 8 ≤ c.P ∨ c.P + 200 ≤ c.ra) ∧ c.env cfg.rcVar = BitVec.ofNat 64 (c.m0.readLE c.ra 8)
 
-def inFB (c : Ctx) (a : Nat) : Prop := (c.F ≤ a ∧ a < c.F + 248) ∨ (c.P ≤ a ∧ a < c.P + 200)
+def inFB (c : Ctx) (a : Nat) : Prop := (c.F ≤ a ∧ a < c.F + 256) ∨ (c.P ≤ a ∧ a < c.P + 200)
 
 /-- The concrete state \`s\` represents the abstract state \`A\`. -/
 structure Rep (c : Ctx) (A : Abs) (s : State) : Prop where
   reg : ∀ r, okR r → s.regs r = (A.R r).eval c.env
   rsp : s.regs 4 = BitVec.ofNat 64 (c.F + 8 * A.sp)
-  sp : A.sp ≤ 31
-  slot : ∀ j, j < 31 → BitVec.ofNat 64 (s.mem.readLE (c.F + 8 * j) 8) = (A.S j).eval c.env
+  sp : A.sp ≤ 32
+  slot : ∀ j, j < 32 → BitVec.ofNat 64 (s.mem.readLE (c.F + 8 * j) 8) = (A.S j).eval c.env
   buf : ∀ i, i < 25 → BitVec.ofNat 64 (s.mem.readLE (c.P + 8 * i) 8) = (A.B i).eval c.env
   out : ∀ a, ¬ inFB c a → s.mem.bytes a = c.m0.bytes a
   regions : s.mem.regions = c.m0.regions
 
-theorem WF.bound {cfg : Cfg} {c : Ctx} (h : WF cfg c) : c.F + 248 ≤ 2 ^ 48 ∧ c.P + 200 ≤ 2 ^ 48 :=
+theorem WF.bound {cfg : Cfg} {c : Ctx} (h : WF cfg c) : c.F + 256 ≤ 2 ^ 48 ∧ c.P + 200 ≤ 2 ^ 48 :=
   ⟨accessible_bound _ h.fr, accessible_bound _ h.bu⟩
 
 theorem Rep.congr {c : Ctx} {A : Abs} {s t : State} (h : Rep c A s) (hr : t.regs = s.regs)
@@ -75,16 +75,16 @@ def Cell.addr (c : Ctx) : Cell → Nat
   | .rc => c.ra
 
 def Cell.ok (cfg : Cfg) : Cell → Prop
-  | .slot j => j < 31
+  | .slot j => j < 32
   | .buf i => i < 25
   | .rc => cfg.rcOn = true
 
-theorem slot_arith (F sp d : Nat) (hF : F + 248 ≤ 2 ^ 48) (hsp : sp ≤ 31)
-    (h8 : (8 * sp + d) % 2 ^ 64 % 8 = 0) (h31 : (8 * sp + d) % 2 ^ 64 / 8 < 31) :
+theorem slot_arith (F sp d : Nat) (hF : F + 256 ≤ 2 ^ 48) (hsp : sp ≤ 32)
+    (h8 : (8 * sp + d) % 2 ^ 64 % 8 = 0) (h32 : (8 * sp + d) % 2 ^ 64 / 8 < 32) :
     ((F + 8 * sp) % 2 ^ 64 + d % 2 ^ 64) % 2 ^ 64 = F + 8 * ((8 * sp + d) % 2 ^ 64 / 8) := by
   have e1 : (8 * sp + d) % 2 ^ 64 = (8 * sp + d % 2 ^ 64) % 2 ^ 64 := by
     omega
-  rw [e1] at h8 h31 ⊢
+  rw [e1] at h8 h32 ⊢
   rw [Nat.mod_eq_of_lt (a := F + 8 * sp) (by omega)]
   have := Nat.mod_lt d (show 0 < 2 ^ 64 by decide)
   generalize d % 2 ^ 64 = d' at *
@@ -216,14 +216,14 @@ theorem Rep.write {cfg : Cfg} {c : Ctx} {A A' : Abs} {s : State} {cl : Cell} {e 
   | rc => simp [writeCell] at h
 
 
-theorem Rep.setSP {c : Ctx} {A : Abs} {s : State} (h : Rep c A s) {k : Nat} (hk : k ≤ 31) :
+theorem Rep.setSP {c : Ctx} {A : Abs} {s : State} (h : Rep c A s) {k : Nat} (hk : k ≤ 32) :
     Rep c { A with sp := k } (s.setReg 4 (BitVec.ofNat 64 (c.F + 8 * k))) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
   refine ⟨fun r hr => ?_, ?_, hk, h4, h5, h6, h7⟩
   · simp only [State.setReg]; rw [ite_eq_right (show r ≠ 4 from hr.2)]; exact h1 r hr
   · simp [State.setReg]
 
-theorem rsp_sub {c : Ctx} {A : Abs} {s : State} (hb : c.F + 248 ≤ 2 ^ 48) (hr : Rep c A s)
+theorem rsp_sub {c : Ctx} {A : Abs} {s : State} (hb : c.F + 256 ≤ 2 ^ 48) (hr : Rep c A s)
     {k : Nat} (hk : k ≤ A.sp) :
     s.regs 4 - BitVec.ofNat 64 (8 * k) = BitVec.ofNat 64 (c.F + 8 * (A.sp - k)) := by
   rw [hr.rsp]; have := hr.sp
@@ -231,15 +231,15 @@ theorem rsp_sub {c : Ctx} {A : Abs} {s : State} (hb : c.F + 248 ≤ 2 ^ 48) (hr 
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
-theorem rsp_add {c : Ctx} {A : Abs} {s : State} (hb : c.F + 248 ≤ 2 ^ 48) (hr : Rep c A s)
-    {k : Nat} (hk : A.sp + k ≤ 31) :
+theorem rsp_add {c : Ctx} {A : Abs} {s : State} (hb : c.F + 256 ≤ 2 ^ 48) (hr : Rep c A s)
+    {k : Nat} (hk : A.sp + k ≤ 32) :
     s.regs 4 + BitVec.ofNat 64 (8 * k) = BitVec.ofNat 64 (c.F + 8 * (A.sp + k)) := by
   rw [hr.rsp]
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem rsp_toNat {c : Ctx} {A : Abs} {s : State} (hb : c.F + 248 ≤ 2 ^ 48) (hr : Rep c A s) :
+theorem rsp_toNat {c : Ctx} {A : Abs} {s : State} (hb : c.F + 256 ≤ 2 ^ 48) (hr : Rep c A s) :
     (s.regs 4).toNat = c.F + 8 * A.sp := by
   rw [hr.rsp]; have := hr.sp; simp only [BitVec.toNat_ofNat]; omega
 
@@ -356,6 +356,25 @@ theorem aexec_sound {cfg : Cfg} {c : Ctx} {A A' : Abs} {s : State} {op : Op} (hw
       refine (hr.setReg hc.1 (.rol (A.R d) (k % 256 % 64))).congr ?_ rfl
       simp only [State.setRip, State.setFlags, State.setReg, hr.reg d hc.1, E.eval]
     · cases h
+  | rolMI a k =>
+    simp only [aexec] at h
+    split at h
+    · rename_i hk0
+      cases hcl : cellOf cfg A a with
+      | none => simp [hcl] at h
+      | some cl =>
+        simp only [hcl, Option.bind_some] at h
+        have hea' : ∀ nx, (ea s nx a).toNat = cl.addr c := fun nx => (cellOf_spec nx hw hr hcl).1
+        have hok := (cellOf_spec (s := s) 0 hw hr hcl).2
+        obtain ⟨hacc, hr1⟩ := hr.write hw hok h
+        obtain ⟨-, hv⟩ := hr.read hw hok
+        have hk : (BitVec.ofNat 8 k).toNat % 64 = k % 256 % 64 := by simp
+        simp only [Op.toInstr, exec, execShift, readSrc, readLocRW, writeLoc, hea', Nat.reduceDiv,
+          store, loadRW, accessible_weaken _ hacc, hacc, ite_true, hk, hk0, ite_false, Nat.mod_mod,
+          BitVec.setWidth_eq]
+        refine ⟨_, rfl, hr1.congr rfl ?_, rfl⟩
+        simp only [State.setRip, State.setFlags, hv, E.eval]
+    · cases h
   | subSP k =>
     simp only [aexec] at h
     split at h
@@ -420,6 +439,24 @@ theorem aexec_sound {cfg : Cfg} {c : Ctx} {A A' : Abs} {s : State} {op : Op} (hw
           load, hacc, ite_true, writeLoc, State.getReg, State.putReg, BitVec.setWidth_eq, true_or]
         refine ⟨_, rfl, ?_, rfl⟩
         refine (hr.setReg hc (.xor (A.R d) (readCell cfg A cl))).congr ?_ rfl
+        simp only [State.setRip, State.setFlags, State.setReg, hv, hr.reg d hc, E.eval]
+    · cases h
+  | andRM d a =>
+    simp only [aexec] at h
+    split at h
+    · rename_i hc
+      cases hcl : cellOf cfg A a with
+      | none => simp [hcl] at h
+      | some cl =>
+        simp only [hcl, Option.map_some, Option.some.injEq] at h
+        subst h
+        have hea' : ∀ nx, (ea s nx a).toNat = cl.addr c := fun nx => (cellOf_spec nx hw hr hcl).1
+        have hok := (cellOf_spec (s := s) 0 hw hr hcl).2
+        obtain ⟨hacc, hv⟩ := hr.read hw hok
+        simp only [Op.toInstr, exec, execAlu, readSrc, readLoc, readLocRW, hea', Nat.reduceDiv,
+          load, hacc, ite_true, writeLoc, State.getReg, State.putReg, BitVec.setWidth_eq, true_or]
+        refine ⟨_, rfl, ?_, rfl⟩
+        refine (hr.setReg hc (.and (A.R d) (readCell cfg A cl))).congr ?_ rfl
         simp only [State.setRip, State.setFlags, State.setReg, hv, hr.reg d hc, E.eval]
     · cases h
   | movMR a r =>

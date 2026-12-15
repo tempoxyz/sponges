@@ -49,6 +49,15 @@ if [ "${1:-}" = "--all" ] || [ "${1:-}" = "--x86" ]; then
     exit 1
   fi
   audit_audit_file lean-bin-x86/keccak-avx512 Audit.lean
+
+  echo "=== 3b. Checking proofs/sail-x86-crosscheck ==="
+  (cd sail-x86-crosscheck && lake build)
+  if grep -rnwE "sorry|admit|native_decide|bv_decide" sail-x86-crosscheck/SailX86CrossCheck sail-x86-crosscheck/SailX86CrossCheck.lean      || grep -rnE "^[[:space:]]*(private[[:space:]]+)?(axiom|opaque) " sail-x86-crosscheck/SailX86CrossCheck; then
+    echo "FAIL: forbidden token found in sail-x86-crosscheck"
+    exit 1
+  fi
+  audit_audit_file sail-x86-crosscheck Audit.lean
+  python3 -I -B sail-x86-crosscheck/check_coverage.py
 fi
 
 if [ "${1:-}" = "--all" ] || [ "${1:-}" = "--arm64" ]; then

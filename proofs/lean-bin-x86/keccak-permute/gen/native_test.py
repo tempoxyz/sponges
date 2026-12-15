@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the fixture's exact slhdsa::shake256::permute bytes natively and compare with a
+"""Run the fixture's exact keccak_f1600_entry (RustCrypto keccak f1600) bytes natively and compare with a
 reference Keccak-f[1600] written from FIPS 202 in Python.
 
 The code and .rodata bytes are copied from the ELF into fresh anonymous pages mapped at their
