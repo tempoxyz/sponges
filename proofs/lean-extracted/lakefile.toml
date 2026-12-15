@@ -7,4 +7,8 @@ name = "aeneas"
 path = "../.tools/aeneas/backends/lean"
 
 [[lean_lib]]
+name = "Spec"
+srcDir = "../lean"
+
+[[lean_lib]]
 name = "KeccakExtracted"
