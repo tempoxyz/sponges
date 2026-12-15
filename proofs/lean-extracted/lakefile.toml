@@ -1,0 +1,10 @@
+name = "keccak_extracted"
+defaultTargets = ["KeccakExtracted"]
+packagesDir = "../.tools/aeneas/backends/lean/.lake/packages"
+
+[[require]]
+name = "aeneas"
+path = "../.tools/aeneas/backends/lean"
+
+[[lean_lib]]
+name = "KeccakExtracted"
