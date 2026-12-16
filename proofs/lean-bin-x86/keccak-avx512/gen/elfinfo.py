@@ -5,7 +5,7 @@ import hashlib, re, struct
 # Rust v0 names are given in canonical form: every `Cs_` stands for one crate disambiguator
 # `Cs<base-62>_`, which Cargo derives from the checkout path; the rest of the name must match
 # exactly and exactly one .symtab entry may match.
-SYMBOL = '_RNvNtNtCs_6slhdsa8shake25610stream_x866absorb'
+SYMBOL = 'keccak_f1600_avx512_entry'
 DISAMBIGUATOR = 'Cs[A-Za-z0-9]+_'
 SHF_ALLOC, SHT_NOBITS, SHT_SYMTAB, SHT_PROGBITS = 0x2, 8, 2, 1
 

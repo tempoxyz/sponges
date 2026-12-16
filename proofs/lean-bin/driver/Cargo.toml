@@ -1,11 +1,13 @@
+[workspace]
+
 [package]
 name = "keccak-driver"
-version = "0.0.0"
-edition = "2021"
+version = "0.1.0"
+edition = "2024"
 publish = false
 
 [dependencies]
-slhdsa = { path = "../../rust", features = ["platform-sha2", "hazmat"] }
+keccak = { path = "../../../keccak", default-features = false }
 
 [profile.release]
 codegen-units = 1

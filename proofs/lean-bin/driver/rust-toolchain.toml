@@ -1,3 +1,2 @@
 [toolchain]
-channel = "1.97.1"
-targets = ["aarch64-unknown-linux-musl"]
+channel = "1.99.0"

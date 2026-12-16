@@ -1,11 +1,26 @@
 {
-  "symbol": "_RNvNtNtCs_6slhdsa8shake25610stream_x866absorb",
-  "symbol_addr": "0x2023c0",
-  "code_bytes": 1172,
-  "instructions": 180,
-  "load_sha256": "9dc57c5d3b730611fe14c2763c7b2ddf63b01d03d78c528daa974afa617b6cd1",
-  "code_sha256": "ab144cd6b35d4931af557a834ec76bf8f50695f8f61ab180d355bd245c11ea7f",
-  "rodata_addr": "0x2001c0",
-  "rodata_bytes": 1792,
-  "rodata_sha256": "3a0910033817a937b0b6803b2b4c538cf466d8eece71fabc7cbdc7552b53da1a"
+  "fixture_build": {
+    "description": "Reproducible x86-64 AVX-512 fixture compiled from this repo's keccak crate (keccak::backends::x86::times4::p1600_avx512_single)",
+    "symbol": "keccak_f1600_avx512_entry",
+    "symbol_addr": "0x2014c0",
+    "code_bytes": 1836,
+    "instructions": 283,
+    "load_sha256": "1eb705cb867616ef67122583bbab65f803b5974462308aef35f4fde6fda97a42",
+    "code_sha256": "092a1b2cd87be2dcbbfdae54af98f8d4afc5e49bcb204f35d3768e591a1706db",
+    "rodata_addr": "0x200160",
+    "rodata_bytes": 768,
+    "rodata_sha256": "b3295993fa9ce3e24bfee0b2bffe029d86fffadc3f13635983c99914a92bd08c"
+  },
+  "proved_reference_elf": {
+    "description": "Pinned reference ELF bytes proved by KeccakAvx/Code.lean (ported from slhdsa::shake256::stream_x86::absorb; not yet re-bound to keccak::backends::x86::times4::p1600_avx512_single)",
+    "symbol": "_RNvNtNtCs_6slhdsa8shake25610stream_x866absorb",
+    "symbol_addr": "0x2023c0",
+    "code_bytes": 1172,
+    "instructions": 180,
+    "load_sha256": "9dc57c5d3b730611fe14c2763c7b2ddf63b01d03d78c528daa974afa617b6cd1",
+    "code_sha256": "ab144cd6b35d4931af557a834ec76bf8f50695f8f61ab180d355bd245c11ea7f",
+    "rodata_addr": "0x2001c0",
+    "rodata_bytes": 1792,
+    "rodata_sha256": "3a0910033817a937b0b6803b2b4c538cf466d8eece71fabc7cbdc7552b53da1a"
+  }
 }

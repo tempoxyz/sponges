@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and axiom-audit the Keccak Lean 4 refinement proofs (and binary proofs when requested).
+# Build and axiom-audit the Keccak Lean 4 refinement proofs (and extracted/binary proofs when requested).
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
@@ -13,10 +13,14 @@ audit_audit_file() {
     exit 1
   }
   n=$(grep -c "^#print axioms" "$dir/$audit_file")
-  seen=$(printf '%s
-' "$out" | grep -c "depends on axioms\|does not depend on any axioms" || true)
-  bad=$(printf '%s
-' "$out" | grep -o "depends on axioms: \[[^]]*\]" | sed 's/.*\[//; s/\]//' | tr ',' '\n'     | sed 's/^ *//' | grep -vxE "propext|Classical.choice|Quot.sound" || true)
+  # Join wrapped Lean #print axioms lines before extracting [...] lists so multi-line
+  # axiom lists cannot bypass the disallowed-axiom check.
+  joined=$(printf '%s\n' "$out" | tr '\n' ' ' | sed 's/  */ /g')
+  dep_lists=$(printf '%s\n' "$joined" | grep -o "depends on axioms: \[[^]]*\]" || true)
+  n_dep=$(printf '%s\n' "$dep_lists" | grep -c "depends on axioms:" || true)
+  n_none=$(printf '%s\n' "$joined" | grep -o "does not depend on any axioms" | wc -l | tr -d ' ')
+  seen=$((n_dep + n_none))
+  bad=$(printf '%s\n' "$dep_lists" | sed 's/.*\[//; s/\]//' | tr ',' '\n'     | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$'     | grep -vxE "propext|Classical\.choice|Quot\.sound" || true)
   if [ "$seen" != "$n" ] || [ -n "$bad" ]; then
     echo "$out"
     echo "FAIL: $dir axiom audit failed ($seen/$n reported; disallowed axioms: $bad)"
@@ -32,6 +36,11 @@ if grep -rnwE "sorry|admit|native_decide|bv_decide" lean/Spec lean/ProofCommon l
   exit 1
 fi
 audit_audit_file lean Audit.lean
+
+if [ "${1:-}" = "--all" ] || [ "${1:-}" = "--extracted" ]; then
+  echo "=== 1b. Checking proofs/lean-extracted ==="
+  sh lean-extracted/check.sh
+fi
 
 if [ "${1:-}" = "--all" ] || [ "${1:-}" = "--x86" ]; then
   echo "=== 2. Checking proofs/lean-bin-x86/keccak-permute ==="
