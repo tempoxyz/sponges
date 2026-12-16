@@ -172,6 +172,46 @@ impl Keccak {
         f.call_once::<soft::Backend>();
     }
 
+    /// Execute the provided backend closure, selecting an 8-state AVX-512 backend when
+    /// available and `states >= 8`, and falling back to the 4-state backend for smaller batches.
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[allow(unreachable_code, unused_variables)]
+    pub fn with_backend_for(&self, states: usize, f: impl BackendClosure) {
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "sse2",
+            keccak_backend = "avx512"
+        ))]
+        {
+            if states >= 8 {
+                return f.call_once::<x86::Avx512x8Backend>();
+            }
+            return f.call_once::<x86::Avx512Backend>();
+        }
+
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "sse2",
+            not(any(
+                keccak_backend = "soft",
+                keccak_backend = "avx2",
+                keccak_backend = "avx512",
+                keccak_backend = "simd128",
+                keccak_backend = "simd256",
+                keccak_backend = "simd512",
+            ))
+        ))]
+        {
+            let (_avx2, avx512) = self.x86;
+            if states >= 8 && avx512.get() {
+                return f.call_once::<x86::Avx512x8Backend>();
+            }
+        }
+
+        self.with_backend(f);
+    }
+
     /// Execute the closure with `f200` function.
     #[inline]
     pub fn with_f200(&self, f: impl FnOnce(Fn200)) {

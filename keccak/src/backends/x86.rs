@@ -44,12 +44,30 @@ impl super::Backend for Avx2Backend {
     }
 }
 
-/// Backend implemented using AVX-512F and AVX-512VL.
+#[cfg(feature = "parallel")]
+fn par_p1600_avx512_slice<const ROUNDS: usize>(states: &mut [State1600]) {
+    let (chunks8, rest) = states.as_chunks_mut::<8>();
+    for chunk in chunks8 {
+        // SAFETY: only called from Avx512Backend / Avx512x8Backend after target feature checks
+        unsafe { times8::p1600_avx512::<ROUNDS>(chunk) };
+    }
+    let (chunks4, tail) = rest.as_chunks_mut::<4>();
+    for chunk in chunks4 {
+        // SAFETY: only called from Avx512Backend / Avx512x8Backend after target feature checks
+        unsafe { times4::p1600_avx512::<ROUNDS>(chunk) };
+    }
+    for state in tail {
+        // SAFETY: only called from Avx512Backend / Avx512x8Backend after target feature checks
+        unsafe { times4::p1600_avx512_single::<ROUNDS>(state) };
+    }
+}
+
+/// Backend implemented using AVX-512F and AVX-512VL (4-state default width, with 8+4+1 slice dispatch).
 pub(crate) struct Avx512Backend;
 
 impl super::Backend for Avx512Backend {
     #[cfg(feature = "parallel")]
-    type ParSize1600 = U8;
+    type ParSize1600 = U4;
 
     #[inline]
     fn get_p1600<const ROUNDS: usize>() -> Fn1600 {
@@ -61,7 +79,39 @@ impl super::Backend for Avx512Backend {
     #[inline]
     fn get_par_p1600<const ROUNDS: usize>() -> ParFn1600<Self> {
         // SAFETY: the backend is used only after required target feature checks
+        |Array(state)| unsafe { times4::p1600_avx512::<ROUNDS>(state) }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[inline]
+    fn get_par_p1600_slice<const ROUNDS: usize>() -> fn(&mut [State1600]) {
+        par_p1600_avx512_slice::<ROUNDS>
+    }
+}
+
+/// Backend implemented using AVX-512F (8-state width, selected at run time for >= 8 states).
+#[cfg(feature = "parallel")]
+pub(crate) struct Avx512x8Backend;
+
+#[cfg(feature = "parallel")]
+impl super::Backend for Avx512x8Backend {
+    type ParSize1600 = U8;
+
+    #[inline]
+    fn get_p1600<const ROUNDS: usize>() -> Fn1600 {
+        // SAFETY: the backend is used only after required target feature checks
+        |state| unsafe { times4::p1600_avx512_single::<ROUNDS>(state) }
+    }
+
+    #[inline]
+    fn get_par_p1600<const ROUNDS: usize>() -> ParFn1600<Self> {
+        // SAFETY: the backend is used only after required target feature checks
         |Array(state)| unsafe { times8::p1600_avx512::<ROUNDS>(state) }
+    }
+
+    #[inline]
+    fn get_par_p1600_slice<const ROUNDS: usize>() -> fn(&mut [State1600]) {
+        par_p1600_avx512_slice::<ROUNDS>
     }
 }
 
