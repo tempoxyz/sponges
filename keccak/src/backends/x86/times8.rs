@@ -224,6 +224,25 @@ pub(super) unsafe fn p1600_avx512<const ROUNDS: usize>(state: &mut [State1600; 8
     }
 }
 
+/// Keccak-p1600 on eight lane-sliced states with AVX-512F.
+///
+/// # Safety
+/// The CPU must support AVX-512F.
+#[target_feature(enable = "avx512f")]
+pub(super) unsafe fn p1600_avx512_lanes<const ROUNDS: usize>(s: &mut [[u64; 8]; PLEN]) {
+    const { assert!(ROUNDS <= F1600_ROUNDS) };
+    // SAFETY: each lane is 64 bytes
+    let mut lanes: [Lanes; PLEN] =
+        core::array::from_fn(|i| Lanes(unsafe { _mm512_loadu_si512(s[i].as_ptr().cast()) }));
+    for rc in &Lanes::RC[F1600_ROUNDS - ROUNDS..] {
+        lanes = round(&lanes, *rc);
+    }
+    for i in 0..PLEN {
+        // SAFETY: as for the loads
+        unsafe { _mm512_storeu_si512(s[i].as_mut_ptr().cast(), lanes[i].0) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +270,29 @@ mod tests {
             check::<12>(p1600_avx512::<12>);
             check::<1>(p1600_avx512::<1>);
             check::<0>(p1600_avx512::<0>);
+        }
+    }
+
+    #[test]
+    fn avx512_lanes_match_the_portable_code() {
+        if crate::x86_avx512::get() {
+            let mut states: [State1600; 8] = core::array::from_fn(|k| {
+                core::array::from_fn(|i| {
+                    0x9e37_79b9_7f4a_7c15_u64.wrapping_mul((25 * k + i + 1) as u64)
+                })
+            });
+            let mut lanes: [[u64; 8]; PLEN] =
+                core::array::from_fn(|i| core::array::from_fn(|k| states[k][i]));
+            for _ in 0..3 {
+                states.iter_mut().for_each(keccak_p::<u64, 24>);
+                // SAFETY: the target features were checked above
+                unsafe { p1600_avx512_lanes::<24>(&mut lanes) };
+                for (k, state) in states.iter().enumerate() {
+                    for (i, word) in state.iter().enumerate() {
+                        assert_eq!(lanes[i][k], *word);
+                    }
+                }
+            }
         }
     }
 }
