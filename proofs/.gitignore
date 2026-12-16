@@ -1,0 +1,10 @@
+.lake/
+.tools/
+target/
+artifacts/
+__pycache__/
+*.pyc
+*.olean
+*.ilean
+*.trace
+*.log

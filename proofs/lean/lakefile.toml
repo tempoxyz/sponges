@@ -1,0 +1,15 @@
+name = "keccak_proofs"
+version = "0.1.0"
+defaultTargets = ["Spec", "ProofCommon", "Keccak"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Spec"
+
+[[lean_lib]]
+name = "ProofCommon"
+
+[[lean_lib]]
+name = "Keccak"
