@@ -1,0 +1,17 @@
+{
+  "symbol": "keccak_f1600_entry",
+  "demangled": "keccak::backends::soft::keccak_p::<u64, 24> (via keccak_f1600_entry)",
+  "elf": "fixture/target/x86_64-unknown-linux-gnu/release/keccak-permute-x86-fixture",
+  "elf_sha256": "c6f2546181d9e3c25a70f920dc85c3342e137739effaf8206937eacb2329912c",
+  "load_sha256": "7489b0c5ebd4fdfb706062de42a361a44122eefcc6c852abd8af514545f7ee5c",
+  "symbol_addr": "0x2012a0",
+  "code_bytes": 1396,
+  "code_sha256": "63d76f638e8606ba89dc318b14d7922ffad6de240d1e524084708872f3ea2b13",
+  "instructions": 349,
+  "rodata_addr": "0x200158",
+  "rodata_bytes": 192,
+  "rodata_sha256": "f8e6964adffc257265537256d21e93496a17b9271dc5d64f40869eeeaaff6fbb",
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "lean_toolchain": "leanprover/lean4:v4.34.1",
+  "janus_rev": "119fcccaf1e89c5599a0507948c2ff8a45bd4e47"
+}

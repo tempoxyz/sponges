@@ -1,0 +1,110 @@
+name: proofs
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/proofs.yml"
+      - "keccak/**"
+      - "proofs/**"
+  push:
+    branches:
+      - "pq/main"
+      - "lean/*"
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  lean-functional-and-extracted:
+    name: Lean 4 functional & Aeneas-extracted proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan (Lean 4)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean & Aeneas build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            proofs/lean/.lake/build
+            proofs/lean-extracted/.lake/build
+            proofs/.tools/aeneas
+          key: lean-extracted-${{ runner.os }}-${{ hashFiles('proofs/lean/lean-toolchain', 'proofs/lean-extracted/lean-toolchain', 'proofs/aeneas-patches/*.patch') }}
+
+      - name: Setup patched Aeneas Lean stdlib
+        run: sh proofs/scripts/setup-aeneas-lean.sh
+
+      - name: Build and axiom-audit proofs/lean and proofs/lean-extracted
+        run: |
+          sh proofs/scripts/check-lean.sh --extracted
+
+  x86-binary-and-sail-crosscheck:
+    name: x86-64 binary proofs, negative controls & sail-x86 cross-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan (Lean 4) and rustc 1.99.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.99.0 --target x86_64-unknown-linux-gnu --profile minimal
+
+      - name: Cache Janus & x86 proof builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            proofs/.tools/Janus
+            proofs/.tools/sail-x86
+            proofs/sail-x86-crosscheck/.lake/build
+            proofs/lean-bin-x86/keccak-permute/.lake/build
+            proofs/lean-bin-x86/keccak-avx512/.lake/build
+          key: lean-x86-${{ runner.os }}-${{ hashFiles('proofs/scripts/setup-janus.sh', 'proofs/scripts/setup-sail-x86.sh', 'proofs/lean-bin-x86/keccak-permute/lean-toolchain') }}
+
+      - name: Setup Janus and sail-x86
+        run: |
+          sh proofs/scripts/setup-janus.sh
+          sh proofs/scripts/setup-sail-x86.sh
+
+      - name: Build, axiom-audit, and check operand-form coverage (sail-x86-crosscheck)
+        run: |
+          sh proofs/scripts/check-lean.sh --x86
+
+      - name: Full end-to-end check + negative controls (keccak-permute)
+        run: python3 -I -B proofs/lean-bin-x86/keccak-permute/check.py
+
+      - name: End-to-end fixture, reference-hash, Lean build & axiom audit (keccak-avx512)
+        run: python3 -I -B proofs/lean-bin-x86/keccak-avx512/check.py --skip-negative
+
+  arm64-binary:
+    name: AArch64 binary proof (lean-bin) & standalone driver check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan (Lean 4) and rustc 1.99.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.99.0 --profile minimal
+
+      - name: Cache ProofLib / arm64-semantics & lean-bin build
+        uses: actions/cache@v4
+        with:
+          path: |
+            proofs/.tools/code-verification
+            proofs/lean-bin/.lake/build
+          key: lean-arm64-${{ runner.os }}-${{ hashFiles('proofs/scripts/setup-prooflib.sh', 'proofs/lean-bin/lean-toolchain') }}
+
+      - name: Setup code-verification (arm64-semantics / ProofLib)
+        run: sh proofs/scripts/setup-prooflib.sh
+
+      - name: Check standalone driver build and pinned ELF
+        run: ./proofs/lean-bin/build-elf.sh
+
+      - name: Build and axiom-audit proofs/lean-bin
+        run: sh proofs/lean-bin/check.sh
