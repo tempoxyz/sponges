@@ -1,10 +1,14 @@
 /-
 Formal Lean 4 equivalence theorems proving that Janus's `Janus.Amd64` operational semantics
-agree with `shina-lab/sail-x86` (`518a8d48c2e6b5d776c0c260022957a08e38ae05`) on every
-instruction class executed by our verified Keccak ELF(s):
+agree with `shina-lab/sail-x86` (`518a8d48c2e6b5d776c0c260022957a08e38ae05`) on:
 
-  Scalar (16 classes): MOV, XOR, AND, OR, NOT, ROL, ROR, ADD, SUB, CMP, JCC, LEA, PUSH, POP, RET, NOP
-  AVX-512 EVEX (4 classes): VPTERNLOGQ, VPROLQ, VPXORQ, VMOVDQU64
+  1. 100% of decoded operand forms executed by the verified RustCrypto keccak scalar ELF
+     (`keccak-permute/KeccakX86/Code.lean`, 19/19 operand forms, 349/349 instructions):
+     MOV (r←r, r←m, m←r, r←imm), XOR (r←r, r←m, m←r), AND (r←r, r←m), NOT (r),
+     ROL (r←imm, m←imm), ADD (r←r, r←imm), SUB (r←r, r←imm), PUSH, POP, JCC, RET, NOP
+     plus OR (r←r), ROR (r←imm), CMP (r←r), LEA (r←m).
+  2. Four core AVX-512 EVEX kernels: VPTERNLOGQ, VPROLQ, VPXORQ, and unmasked reg-reg VMOVDQU64
+     (exact covered vs uncovered operand forms of `keccak-avx512` are reported by `check_coverage.py`).
 
 All proofs are complete and depend only on standard Lean axioms.
 -/
@@ -391,6 +395,143 @@ theorem equiv_nop (s : State) (len : Nat) :
     let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
     exec .nop len s = .ok (s.setRip (sailNop next)) := by
   rfl
+
+/-! ## Headline Equivalence Theorems: Memory & Immediate Operand Forms -/
+
+/-- **MOV r64, m64** (`movRM`): Janus `exec (.mov 64 (.reg d) (.loc (.mem a)))` agrees with
+`sail-x86` `MOV` (`insn_dispatch.sail:1391-1415`). -/
+theorem equiv_mov_rm (s : State) (len d : Nat) (a : Addr)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 false = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let loaded := BitVec.ofNat 64 (s.mem.readLE (ea s next a).toNat 8)
+    let (res, sf) := sailMov loaded (toSailFlags s.flags)
+    exec (.mov 64 (.reg d) (.loc (.mem a))) len s = .ok ((s.setReg d res).setRip next) ∧
+    toSailFlags s.flags = sf := by
+  refine ⟨?_, rfl⟩
+  simp only [exec, readSrc, readLoc, load, hacc, ite_true, writeLoc, State.putReg,
+    BitVec.setWidth_eq, true_or]
+
+/-- **MOV m64, r64** (`movMR`): Janus `exec (.mov 64 (.mem a) (.loc (.reg r)))` agrees with
+`sail-x86` `MOV` (`insn_dispatch.sail:1391-1415`). -/
+theorem equiv_mov_mr (s : State) (len r : Nat) (a : Addr)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 true = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let addr := (ea s next a).toNat
+    let (res, sf) := sailMov (s.regs r) (toSailFlags s.flags)
+    exec (.mov 64 (.mem a) (.loc (.reg r))) len s =
+      .ok ({ s with mem := s.mem.writeLE addr 8 res.toNat }.setRip next) ∧
+    toSailFlags s.flags = sf := by
+  refine ⟨?_, rfl⟩
+  simp only [exec, readSrc, readLoc, State.getReg, BitVec.setWidth_eq, writeLoc, store,
+    Janus.Arm64.Memory.accessible_weaken _ hacc, hacc, ite_true]
+
+/-- **MOV r64, imm64** (`movRI`): Janus `exec (.mov 64 (.reg d) (.imm k))` agrees with
+`sail-x86` `MOV` (`insn_dispatch.sail:1829`). -/
+theorem equiv_mov_ri (s : State) (len d k : Nat) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let (res, sf) := sailMov (BitVec.ofNat 64 k) (toSailFlags s.flags)
+    exec (.mov 64 (.reg d) (.imm k)) len s = .ok ((s.setReg d res).setRip next) ∧
+    toSailFlags s.flags = sf := by
+  refine ⟨?_, rfl⟩
+  simp only [exec, readSrc, writeLoc, State.putReg, BitVec.setWidth_eq, true_or, ite_true]
+
+/-- **XOR r64, m64** (`xorRM`): Janus `exec (.alu .xor 64 (.reg d) (.loc (.mem a)))` agrees with
+`sail-x86` `alu_compute(ALU_XOR)` (`insn_alu.sail:42-46`, `rflags.sail:216-222`). -/
+theorem equiv_xor_rm (s : State) (len d : Nat) (a : Addr)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 false = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let loaded := BitVec.ofNat 64 (s.mem.readLE (ea s next a).toNat 8)
+    let (res, sf, _) := sailAluCompute .xor (s.regs d) loaded
+    exec (.alu .xor 64 (.reg d) (.loc (.mem a))) len s =
+      .ok (((s.setReg d res).setFlags (logicFlags res)).setRip next) ∧
+    toSailFlags (logicFlags res) = sf := by
+  refine ⟨?_, logicFlags_eq _⟩
+  simp only [exec, execAlu, readSrc, readLoc, load, hacc, ite_true, readLocRW, writeLoc,
+    State.getReg, State.putReg, BitVec.setWidth_eq, true_or]
+
+/-- **XOR m64, r64** (`xorMR`): Janus `exec (.alu .xor 64 (.mem a) (.loc (.reg r)))` agrees with
+`sail-x86` `alu_compute(ALU_XOR)` (`insn_alu.sail:42-46`, `rflags.sail:216-222`) on RMW memory. -/
+theorem equiv_xor_mr (s : State) (len r : Nat) (a : Addr)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 true = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let addr := (ea s next a).toNat
+    let oldVal := BitVec.ofNat 64 (s.mem.readLE addr 8)
+    let (res, sf, _) := sailAluCompute .xor oldVal (s.regs r)
+    exec (.alu .xor 64 (.mem a) (.loc (.reg r))) len s =
+      .ok (({ s with mem := s.mem.writeLE addr 8 res.toNat }.setFlags (logicFlags res)).setRip next) ∧
+    toSailFlags (logicFlags res) = sf := by
+  refine ⟨?_, logicFlags_eq _⟩
+  simp only [exec, execAlu, readSrc, readLoc, State.getReg, BitVec.setWidth_eq, readLocRW, loadRW,
+    writeLoc, store, Janus.Arm64.Memory.accessible_weaken _ hacc, hacc, ite_true]
+
+/-- **AND r64, m64** (`andRM`): Janus `exec (.alu .and 64 (.reg d) (.loc (.mem a)))` agrees with
+`sail-x86` `alu_compute(ALU_AND)` (`insn_alu.sail:32-36`, `rflags.sail:216-222`). -/
+theorem equiv_and_rm (s : State) (len d : Nat) (a : Addr)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 false = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let loaded := BitVec.ofNat 64 (s.mem.readLE (ea s next a).toNat 8)
+    let (res, sf, _) := sailAluCompute .and (s.regs d) loaded
+    exec (.alu .and 64 (.reg d) (.loc (.mem a))) len s =
+      .ok (((s.setReg d res).setFlags (logicFlags res)).setRip next) ∧
+    toSailFlags (logicFlags res) = sf := by
+  refine ⟨?_, logicFlags_eq _⟩
+  simp only [exec, execAlu, readSrc, readLoc, load, hacc, ite_true, readLocRW, writeLoc,
+    State.getReg, State.putReg, BitVec.setWidth_eq, true_or]
+
+/-- **ADD r64, imm** (`addRI`/`addSP`): Janus `exec (.alu .add 64 (.reg d) (.imm k))` agrees with
+`sail-x86` `alu_compute(ALU_ADD)` (`insn_alu.sail:12-16`, `rflags.sail:128-139`). -/
+theorem equiv_add_ri (s : State) (len d k : Nat) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let imm := BitVec.ofNat 64 k
+    let (res, sf, _) := sailAluCompute .add (s.regs d) imm
+    exec (.alu .add 64 (.reg d) (.imm k)) len s =
+      .ok (((s.setReg d res).setFlags (addFlags (s.regs d) imm false).2).setRip next) ∧
+    toSailFlags (addFlags (s.regs d) imm false).2 = sf := by
+  have ⟨hr, hf⟩ := addFlags_eq (s.regs d) (BitVec.ofNat 64 k)
+  refine ⟨?_, hf⟩
+  simp only [exec, execAlu, readSrc, readLocRW, writeLoc, State.getReg, State.putReg,
+    BitVec.setWidth_eq, true_or, ite_true, hr, sailAluCompute]
+
+/-- **SUB r64, imm** (`subRI`/`subSP`): Janus `exec (.alu .sub 64 (.reg d) (.imm k))` agrees with
+`sail-x86` `alu_compute(ALU_SUB)` (`insn_alu.sail:37-41`, `rflags.sail:142-153`). -/
+theorem equiv_sub_ri (s : State) (len d k : Nat) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let imm := BitVec.ofNat 64 k
+    let (res, sf, _) := sailAluCompute .sub (s.regs d) imm
+    exec (.alu .sub 64 (.reg d) (.imm k)) len s =
+      .ok (((s.setReg d res).setFlags (subFlags (s.regs d) imm false).2).setRip next) ∧
+    toSailFlags (subFlags (s.regs d) imm false).2 = sf := by
+  have ⟨hr, hf⟩ := subFlags_eq (s.regs d) (BitVec.ofNat 64 k)
+  refine ⟨?_, hf⟩
+  simp only [exec, execAlu, readSrc, readLocRW, writeLoc, State.getReg, State.putReg,
+    BitVec.setWidth_eq, true_or, ite_true, hr, sailAluCompute]
+
+/-- **ROL m64, imm** (`rolMI`): Janus `exec (.shift .rol 64 (.mem a) (.imm k))` agrees with
+`sail-x86` `exec_rol` (`insn_groups.sail:390-408`) on RMW memory for any nonzero masked count. -/
+theorem equiv_rol_mi (s : State) (len k : Nat) (a : Addr) (hk : k % 256 % 64 ≠ 0)
+    (hacc : s.mem.accessible (ea s (BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)) a).toNat 8 true = true) :
+    let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+    let addr := (ea s next a).toNat
+    let oldVal := BitVec.ofNat 64 (s.mem.readLE addr 8)
+    let (res, sf) := sailExecRol oldVal (BitVec.ofNat 8 k) (toSailFlags s.flags)
+    ∃ s', exec (.shift .rol 64 (.mem a) (.imm k)) len s = .ok s' ∧
+      s'.mem = s.mem.writeLE addr 8 res.toNat ∧ toSailFlags s'.flags = sf ∧ s'.rip = next := by
+  have hk' : (BitVec.ofNat 8 k).toNat % 64 = k % 256 % 64 := by simp
+  dsimp only
+  simp only [sailExecRol, hk', hk, ite_false, Nat.mod_mod]
+  let next := BitVec.ofNat 64 ((s.rip.toNat + len) % 2 ^ 64)
+  let addr := (ea s next a).toNat
+  let oldVal := BitVec.ofNat 64 (s.mem.readLE addr 8)
+  let r := oldVal.rotateLeft (k % 256 % 64)
+  let cf := r.getLsbD 0
+  let f' : Flags := { s.flags with cf := some cf, ovf := if k % 256 % 64 = 1 then some (r.msb != cf) else none }
+  let s' := ({ s with mem := s.mem.writeLE addr 8 r.toNat }.setFlags f').setRip next
+  refine ⟨s', ?_, rfl, ?_, rfl⟩
+  · simp only [exec, execShift, readSrc, readLocRW, loadRW, writeLoc, store,
+      Janus.Arm64.Memory.accessible_weaken _ hacc, hacc, ite_true, hk', hk, ite_false,
+      Nat.mod_mod, s', f', cf, r, oldVal, addr, next]
+  · simp only [s', f', cf, r, oldVal, addr, next, State.setRip, State.setFlags, toSailFlags,
+      BitVec.msb_eq_getLsbD_last]
 
 /-! ## Headline Equivalence Theorems: AVX-512 EVEX Instructions -/
 

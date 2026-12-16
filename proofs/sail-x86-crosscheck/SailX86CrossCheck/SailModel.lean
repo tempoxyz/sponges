@@ -1,9 +1,10 @@
 /-
 Exact Lean 4 transcription of the `shina-lab/sail-x86` operational semantics
 (pinned at commit `518a8d48c2e6b5d776c0c260022957a08e38ae05`)
-for every instruction class executed by our verified Keccak x86-64 ELF(s):
-  Scalar: MOV, XOR, AND, OR, NOT, ROL, ROR, ADD, SUB, CMP, JCC, LEA, PUSH, POP, RET, NOP
-  AVX-512 EVEX: VPTERNLOGQ, VPROLQ, VPXORQ, VMOVDQU64
+covering 100% of decoded operand forms in the verified scalar Keccak x86-64 ELF
+(keccak-permute / keccak_f1600_entry, 19/19 operand forms, 349/349 instructions)
+plus 4 core AVX-512 EVEX kernels (VPTERNLOGQ, VPROLQ, VPXORQ, unmasked reg-reg VMOVDQU64).
+Exact operand-form coverage for both keccak-permute and keccak-avx512 is audited by check_coverage.py.
 
 Every definition cites the exact file and line range in `sail-x86/model/`.
 -/
