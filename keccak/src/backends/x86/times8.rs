@@ -207,7 +207,11 @@ pub(super) unsafe fn p1600_avx512<const ROUNDS: usize>(state: &mut [State1600; 8
     // SAFETY: both types are 64 bytes of plain data
     lanes[24] = Lanes(unsafe { core::mem::transmute::<[u64; 8], __m512i>(last) });
 
-    for rc in &Lanes::RC[F1600_ROUNDS - ROUNDS..] {
+    let (pairs, rest) = Lanes::RC[F1600_ROUNDS - ROUNDS..].as_chunks::<2>();
+    for [a, b] in pairs {
+        lanes = round(&round(&lanes, *a), *b);
+    }
+    for rc in rest {
         lanes = round(&lanes, *rc);
     }
 
