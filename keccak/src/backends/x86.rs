@@ -39,6 +39,18 @@ impl super::Backend for Avx2Backend {
         // SAFETY: the backend is used only after required target feature checks
         |Array(state)| unsafe { times4::p1600_avx2::<ROUNDS>(state) }
     }
+
+    #[cfg(feature = "parallel")]
+    #[inline]
+    fn get_par_f1600_lanes() -> crate::types::ParLanesFn1600<Self> {
+        // SAFETY: the backend is used only after required target feature checks, and
+        // Array<u64, U4> has the layout of [u64; 4]
+        |lanes| unsafe {
+            times4::p1600_avx2_lanes::<{ crate::consts::F1600_ROUNDS }>(
+                &mut *core::ptr::from_mut(lanes).cast::<[[u64; 4]; 25]>(),
+            );
+        }
+    }
 }
 
 /// Permute `states` eight at a time, then four at a time, then one at a time.
@@ -93,6 +105,18 @@ impl super::Backend for Avx512Backend {
     fn get_par_p1600_slice<const ROUNDS: usize>() -> fn(&mut [State1600]) {
         // SAFETY: the backend is used only after required target feature checks
         |states| unsafe { par_p1600_avx512_slice::<ROUNDS>(states) }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[inline]
+    fn get_par_f1600_lanes() -> crate::types::ParLanesFn1600<Self> {
+        // SAFETY: the backend is used only after required target feature checks, and
+        // Array<u64, U4> has the layout of [u64; 4]
+        |lanes| unsafe {
+            times4::p1600_avx512_lanes::<{ crate::consts::F1600_ROUNDS }>(
+                &mut *core::ptr::from_mut(lanes).cast::<[[u64; 4]; 25]>(),
+            );
+        }
     }
 }
 

@@ -77,7 +77,7 @@ pub trait Backend {
         |states| {
             let par = Self::get_par_p1600::<ROUNDS>();
             let scalar = Self::get_p1600::<ROUNDS>();
-            let (chunks, tail) = hybrid_array::Array::slice_as_chunks_mut(states);
+            let (chunks, tail) = Array::slice_as_chunks_mut(states);
             chunks.iter_mut().for_each(par);
             tail.iter_mut().for_each(scalar);
         }
@@ -89,5 +89,27 @@ pub trait Backend {
     #[must_use]
     fn get_par_f1600_slice() -> fn(&mut [State1600]) {
         Self::get_par_p1600_slice::<F1600_ROUNDS>()
+    }
+
+    /// Get parallel f1600 function over lane-sliced states, which needs no transposition.
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_f1600_lanes() -> ParLanesFn1600<Self> {
+        |lanes| {
+            let f = Self::get_par_f1600();
+            let mut s = ParState1600::<Self>::default();
+            for (k, st) in s.iter_mut().enumerate() {
+                for i in 0..25 {
+                    st[i] = lanes[i][k];
+                }
+            }
+            f(&mut s);
+            for (k, st) in s.iter().enumerate() {
+                for i in 0..25 {
+                    lanes[i][k] = st[i];
+                }
+            }
+        }
     }
 }
