@@ -39,6 +39,11 @@ mod parallel {
         &[Array<u64, <B as Backend>::ParLanesSize1600>; RATE],
         &mut [Array<u64, <B as Backend>::ParLanesSize1600>; OUT],
     );
+    /// A Keccak function which applies the first-block permutation `times` times on a lane-sliced
+    /// `RATE`-word block, feeding the `OUT` output words back into `AT..AT + OUT` and adding
+    /// `step` (wrapping) to word `CTR` after each permutation.
+    pub type ParFirstBlockIterFn1600<B, const RATE: usize> =
+        fn(&mut [Array<u64, <B as Backend>::ParLanesSize1600>; RATE], u64, usize);
 }
 
 #[cfg(feature = "parallel")]
