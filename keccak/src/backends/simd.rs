@@ -40,6 +40,8 @@ impl super::Backend for Backend {
     type ParSize1600 = typenum::U4;
     #[cfg(all(feature = "parallel", keccak_backend = "simd512"))]
     type ParSize1600 = typenum::U8;
+    #[cfg(feature = "parallel")]
+    type ParLanesSize1600 = Self::ParSize1600;
 
     #[inline]
     fn get_p1600<const ROUNDS: usize>() -> Fn1600 {

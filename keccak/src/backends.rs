@@ -1,8 +1,10 @@
 //! Keccak backend implementations.
 use crate::consts::F1600_ROUNDS;
+#[cfg(feature = "parallel")]
+use crate::consts::PLEN;
 use crate::types::*;
 #[cfg(feature = "parallel")]
-use hybrid_array::ArraySize;
+use hybrid_array::{Array, ArraySize};
 
 #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
 pub(crate) mod aarch64_sha3;
@@ -31,6 +33,10 @@ pub trait Backend {
     /// Parallelism width supported by the backend for [`State1600`].
     #[cfg(feature = "parallel")]
     type ParSize1600: ArraySize;
+
+    /// Parallelism width supported by the backend for lane-sliced [`ParLanes1600`] states.
+    #[cfg(feature = "parallel")]
+    type ParLanesSize1600: ArraySize;
 
     /// Get scalar `p1600` function with the specified number of rounds.
     ///
@@ -77,7 +83,7 @@ pub trait Backend {
         |states| {
             let par = Self::get_par_p1600::<ROUNDS>();
             let scalar = Self::get_p1600::<ROUNDS>();
-            let (chunks, tail) = hybrid_array::Array::slice_as_chunks_mut(states);
+            let (chunks, tail) = Array::slice_as_chunks_mut(states);
             chunks.iter_mut().for_each(par);
             tail.iter_mut().for_each(scalar);
         }
@@ -89,5 +95,46 @@ pub trait Backend {
     #[must_use]
     fn get_par_f1600_slice() -> fn(&mut [State1600]) {
         Self::get_par_p1600_slice::<F1600_ROUNDS>()
+    }
+
+    /// Get parallel `f1600` function over lane-sliced states, which needs no transposition.
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_f1600_lanes() -> ParLanesFn1600<Self> {
+        |lanes| {
+            let f = Self::get_par_f1600_slice();
+            let mut s = Array::<State1600, Self::ParLanesSize1600>::default();
+            for (k, st) in s.iter_mut().enumerate() {
+                for i in 0..PLEN {
+                    st[i] = lanes[i][k];
+                }
+            }
+            f(&mut s);
+            for (k, st) in s.iter().enumerate() {
+                for i in 0..PLEN {
+                    lanes[i][k] = st[i];
+                }
+            }
+        }
+    }
+
+    /// Get parallel `f1600` function for lane-sliced states whose words from `RATE` on are zero,
+    /// which writes only the first `OUT` words of each permuted state.
+    ///
+    /// # Panics
+    /// If `RATE` or `OUT` is bigger than 25.
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_f1600_first_block<const RATE: usize, const OUT: usize>()
+    -> ParFirstBlockFn1600<Self, RATE, OUT> {
+        |block, out| {
+            const { assert!(RATE <= PLEN && OUT <= PLEN) };
+            let mut lanes: ParLanes1600<Self> = core::array::from_fn(|_| Array::default());
+            lanes[..RATE].clone_from_slice(block);
+            Self::get_par_f1600_lanes()(&mut lanes);
+            out.clone_from_slice(&lanes[..OUT]);
+        }
     }
 }
