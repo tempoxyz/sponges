@@ -235,6 +235,12 @@ pub(super) unsafe fn p1600_avx512<const ROUNDS: usize>(state: &mut [State1600; 8
 #[target_feature(enable = "avx512f")]
 pub(super) unsafe fn p1600_avx512_lanes<const ROUNDS: usize>(s: &mut [[u64; 8]; PLEN]) {
     const { assert!(ROUNDS <= F1600_ROUNDS) };
+    #[cfg(all(target_arch = "x86_64", unix))]
+    if ROUNDS == F1600_ROUNDS {
+        // SAFETY: caller guarantees AVX-512F.
+        unsafe { super::times8_asm::f1600_avx512_lanes_asm(s) };
+        return;
+    }
     // SAFETY: each lane is 64 bytes
     let mut lanes: [Lanes; PLEN] =
         core::array::from_fn(|i| Lanes(unsafe { _mm512_loadu_si512(s[i].as_ptr().cast()) }));

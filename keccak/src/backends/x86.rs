@@ -59,6 +59,8 @@ macro_rules! first_block {
 mod times4;
 #[cfg(feature = "parallel")]
 mod times8;
+#[cfg(all(feature = "parallel", target_arch = "x86_64", unix))]
+mod times8_asm;
 
 /// Scalar Keccak-p1600 compiled with BMI1 and BMI2 (andn, rorx).
 ///
