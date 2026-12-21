@@ -5,7 +5,7 @@ use super::soft::keccak_p_inline;
 use crate::consts::F1600_ROUNDS;
 use crate::types::{Fn1600, State1600};
 #[cfg(feature = "parallel")]
-use crate::types::{ParFirstBlockFn1600, ParFn1600, ParLanesFn1600};
+use crate::types::{ParFirstBlockFn1600, ParFirstBlockIterFn1600, ParFn1600, ParLanesFn1600};
 #[cfg(feature = "parallel")]
 use hybrid_array::{
     Array,
@@ -196,6 +196,25 @@ impl super::Backend for Avx512Backend {
             times8::first_block_avx512(
                 &*core::ptr::from_ref(block).cast::<[[u64; 8]; RATE]>(),
                 &mut *core::ptr::from_mut(out).cast::<[[u64; 8]; OUT]>(),
+            );
+        }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[inline]
+    fn get_par_f1600_first_block_iter<
+        const RATE: usize,
+        const OUT: usize,
+        const AT: usize,
+        const CTR: usize,
+    >() -> ParFirstBlockIterFn1600<Self, RATE> {
+        // SAFETY: the backend is used only after required target feature checks, and
+        // Array<u64, U8> has the layout of [u64; 8]
+        |block, step, times| unsafe {
+            times8::first_block_iter_avx512::<RATE, OUT, AT, CTR>(
+                &mut *core::ptr::from_mut(block).cast::<[[u64; 8]; RATE]>(),
+                step,
+                times,
             );
         }
     }

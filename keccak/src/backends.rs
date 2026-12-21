@@ -137,4 +137,34 @@ pub trait Backend {
             out.clone_from_slice(&lanes[..OUT]);
         }
     }
+
+    /// Get parallel iterated first-block `f1600` function: applies the first-block permutation
+    /// `times` times, writing the `OUT` output words back into `AT..AT + OUT` and adding `step`
+    /// (wrapping) to word `CTR` after each step.
+    ///
+    /// # Panics
+    /// If `RATE > 25`, `OUT > 25`, `AT + OUT > RATE`, or `CTR >= RATE`.
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_f1600_first_block_iter<
+        const RATE: usize,
+        const OUT: usize,
+        const AT: usize,
+        const CTR: usize,
+    >() -> ParFirstBlockIterFn1600<Self, RATE> {
+        |block, step, times| {
+            const { assert!(RATE <= PLEN && OUT <= PLEN && AT + OUT <= RATE && CTR < RATE) };
+            let fb = Self::get_par_f1600_first_block::<RATE, OUT>();
+            let mut out: [Array<u64, Self::ParLanesSize1600>; OUT] =
+                core::array::from_fn(|_| Array::default());
+            for _ in 0..times {
+                fb(block, &mut out);
+                block[AT..AT + OUT].clone_from_slice(&out);
+                for w in block[CTR].iter_mut() {
+                    *w = w.wrapping_add(step);
+                }
+            }
+        }
+    }
 }

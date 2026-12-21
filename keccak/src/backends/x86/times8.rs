@@ -276,6 +276,51 @@ pub(super) unsafe fn first_block_avx512<const RATE: usize, const OUT: usize>(
     }
 }
 
+/// Iterated first-block Keccak-f1600 on eight lane-sliced states with AVX-512F, keeping the
+/// `RATE`-word block resident in `zmm` registers across steps.
+///
+/// # Safety
+/// The CPU must support AVX-512F.
+#[target_feature(enable = "avx512f")]
+pub(super) unsafe fn first_block_iter_avx512<
+    const RATE: usize,
+    const OUT: usize,
+    const AT: usize,
+    const CTR: usize,
+>(
+    block: &mut [[u64; 8]; RATE],
+    step: u64,
+    times: usize,
+) {
+    const { assert!(RATE <= PLEN && OUT <= PLEN && AT + OUT <= RATE && CTR < RATE) };
+
+    if times == 0 {
+        return;
+    }
+    let mut reg: [Lanes; RATE] = core::array::from_fn(|i| {
+        // SAFETY: each lane is 64 bytes
+        Lanes(unsafe { _mm512_loadu_si512(block[i].as_ptr().cast()) })
+    });
+    #[allow(clippy::cast_possible_wrap, reason = "bit pattern")]
+    // SAFETY: AVX-512F is enabled
+    let step_v = unsafe { _mm512_set1_epi64(step as i64) };
+    let mut out = [Lanes::default(); OUT];
+
+    for _ in 0..times {
+        let mut a = [Lanes::default(); PLEN];
+        a[..RATE].copy_from_slice(&reg);
+        first_block!(Lanes, round, a, out);
+        reg[AT..AT + OUT].copy_from_slice(&out);
+        // SAFETY: AVX-512F is enabled
+        reg[CTR] = Lanes(unsafe { _mm512_add_epi64(reg[CTR].0, step_v) });
+    }
+
+    for i in 0..RATE {
+        // SAFETY: as for the loads
+        unsafe { _mm512_storeu_si512(block[i].as_mut_ptr().cast(), reg[i].0) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
