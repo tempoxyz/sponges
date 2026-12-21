@@ -2,7 +2,7 @@
 use crate::consts::F1600_ROUNDS;
 use crate::types::*;
 #[cfg(feature = "parallel")]
-use hybrid_array::ArraySize;
+use hybrid_array::{Array, ArraySize};
 
 #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
 pub(crate) mod aarch64_sha3;
