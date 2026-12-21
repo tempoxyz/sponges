@@ -73,7 +73,11 @@ fn keccak_par_f1600_lanes_and_first_block() {
             let w = B::ParLanesSize1600::USIZE;
 
             let mut lanes: keccak::ParLanes1600<B> = array::from_fn(|i| {
-                Array::from_fn(|k| ((k + 1) * 0x9e37_79b9_7f4a_7c15 + i) as u64)
+                Array::from_fn(|k| {
+                    (k as u64 + 1)
+                        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                        .wrapping_add(i as u64)
+                })
             });
             let mut expected = vec![[0u64; 25]; w];
             for k in 0..w {
@@ -95,7 +99,9 @@ fn keccak_par_f1600_lanes_and_first_block() {
                 let fb = B::get_par_f1600_first_block::<RATE, OUT>();
                 let w = B::ParLanesSize1600::USIZE;
                 let block: [Array<u64, B::ParLanesSize1600>; RATE] = array::from_fn(|i| {
-                    Array::from_fn(|k| ((k + 3) * 0x517c_c1b7_2722_0a95 ^ (i as u64 * 17)) as u64)
+                    Array::from_fn(|k| {
+                        ((k as u64 + 3).wrapping_mul(0x517c_c1b7_2722_0a95)) ^ ((i as u64) * 17)
+                    })
                 });
                 let mut out: [Array<u64, B::ParLanesSize1600>; OUT] =
                     array::from_fn(|_| Array::default());
