@@ -302,8 +302,7 @@ pub(super) unsafe fn first_block_iter_avx512<
         Lanes(unsafe { _mm512_loadu_si512(block[i].as_ptr().cast()) })
     });
     #[allow(clippy::cast_possible_wrap, reason = "bit pattern")]
-    // SAFETY: AVX-512F is enabled
-    let step_v = unsafe { _mm512_set1_epi64(step as i64) };
+    let step_v = _mm512_set1_epi64(step as i64);
     let mut out = [Lanes::default(); OUT];
 
     for _ in 0..times {
@@ -311,8 +310,7 @@ pub(super) unsafe fn first_block_iter_avx512<
         a[..RATE].copy_from_slice(&reg);
         first_block!(Lanes, round, a, out);
         reg[AT..AT + OUT].copy_from_slice(&out);
-        // SAFETY: AVX-512F is enabled
-        reg[CTR] = Lanes(unsafe { _mm512_add_epi64(reg[CTR].0, step_v) });
+        reg[CTR] = Lanes(_mm512_add_epi64(reg[CTR].0, step_v));
     }
 
     for i in 0..RATE {
