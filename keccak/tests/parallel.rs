@@ -60,3 +60,62 @@ fn keccak_par_f1600_slice() {
 
     keccak::Keccak::new().with_backend(SliceClosure);
 }
+
+#[test]
+fn keccak_par_f1600_lanes_and_first_block() {
+    struct LanesClosure;
+
+    impl BackendClosure for LanesClosure {
+        fn call_once<B: Backend>(self) {
+            use hybrid_array::typenum::Unsigned;
+            let f1600 = B::get_f1600();
+            let par_lanes = B::get_par_f1600_lanes();
+            let w = B::ParLanesSize1600::USIZE;
+
+            let mut lanes: keccak::ParLanes1600<B> = array::from_fn(|i| {
+                Array::from_fn(|k| ((k + 1) * 0x9e37_79b9_7f4a_7c15 + i) as u64)
+            });
+            let mut expected = vec![[0u64; 25]; w];
+            for k in 0..w {
+                for i in 0..25 {
+                    expected[k][i] = lanes[i][k];
+                }
+                f1600(&mut expected[k]);
+            }
+            par_lanes(&mut lanes);
+            for k in 0..w {
+                for i in 0..25 {
+                    assert_eq!(lanes[i][k], expected[k][i], "lanes mismatch at k={k} i={i}");
+                }
+            }
+
+            // Test first_block for OUT <= 5 (row-0 shortcut) and OUT > 5 (full final round)
+            fn check_first_block<B: Backend, const RATE: usize, const OUT: usize>() {
+                let f1600 = B::get_f1600();
+                let fb = B::get_par_f1600_first_block::<RATE, OUT>();
+                let w = B::ParLanesSize1600::USIZE;
+                let block: [Array<u64, B::ParLanesSize1600>; RATE] = array::from_fn(|i| {
+                    Array::from_fn(|k| ((k + 3) * 0x517c_c1b7_2722_0a95 ^ (i as u64 * 17)) as u64)
+                });
+                let mut out: [Array<u64, B::ParLanesSize1600>; OUT] =
+                    array::from_fn(|_| Array::default());
+                fb(&block, &mut out);
+                for k in 0..w {
+                    let mut st = [0u64; 25];
+                    for i in 0..RATE {
+                        st[i] = block[i][k];
+                    }
+                    f1600(&mut st);
+                    for i in 0..OUT {
+                        assert_eq!(out[i][k], st[i], "first_block<{RATE},{OUT}> mismatch at k={k} i={i}");
+                    }
+                }
+            }
+            check_first_block::<B, 17, 2>();
+            check_first_block::<B, 17, 4>();
+            check_first_block::<B, 21, 8>();
+        }
+    }
+
+    keccak::Keccak::new().with_backend(LanesClosure);
+}
