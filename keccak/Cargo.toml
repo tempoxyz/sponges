@@ -20,6 +20,7 @@ hybrid-array = { version = "0.4", optional = true }
 cpufeatures = "0.3.2"
 
 [features]
+cpu-features-env = []
 parallel = ["dep:hybrid-array"]
 
 [lints.rust]
