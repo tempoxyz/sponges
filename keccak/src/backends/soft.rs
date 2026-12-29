@@ -59,6 +59,7 @@ pub(crate) fn keccak_p<L: LaneSize, const ROUNDS: usize>(state: &mut [L; PLEN]) 
     keccak_p_inline::<L, ROUNDS>(state);
 }
 
+#[cfg(not(aeneas))]
 #[rustfmt::skip]
 macro_rules! unroll5 {
     ($var: ident, $body: block) => {{
@@ -70,6 +71,14 @@ macro_rules! unroll5 {
     }};
 }
 
+#[cfg(aeneas)]
+macro_rules! unroll5 {
+    ($var: ident, $body: block) => {
+        for $var in 0..5usize $body
+    };
+}
+
+#[cfg(not(aeneas))]
 #[rustfmt::skip]
 macro_rules! unroll24 {
     ($var: ident, $body: block) => {{
@@ -98,6 +107,13 @@ macro_rules! unroll24 {
         { let $var: usize = 22; $body; }
         { let $var: usize = 23; $body; }
     }};
+}
+
+#[cfg(aeneas)]
+macro_rules! unroll24 {
+    ($var: ident, $body: block) => {
+        for $var in 0..24usize $body
+    };
 }
 
 /// [`keccak_p`] for callers that enable target features.

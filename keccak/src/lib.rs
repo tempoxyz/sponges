@@ -14,6 +14,9 @@
     html_favicon_url = "https://raw.githubusercontent.com/RustCrypto/meta/master/logo.svg"
 )]
 
+#[cfg(feature = "cpu-features-env")]
+extern crate std;
+
 #[cfg(target_arch = "aarch64")]
 cpufeatures::new!(armv8_sha3_intrinsics, "sha3");
 #[cfg(all(
@@ -98,6 +101,12 @@ impl Default for Keccak {
     }
 }
 
+
+#[cfg(feature = "cpu-features-env")]
+fn env_backend_override() -> Option<std::string::String> {
+    std::env::var("KECCAK_CPU_FEATURES").ok().map(|v| v.trim().to_ascii_lowercase())
+}
+
 impl Keccak {
     /// Create new Keccak backend.
     #[inline]
@@ -111,6 +120,24 @@ impl Keccak {
     // The auto-detection code will not be reached if `keccak_backend` is set.
     #[allow(unreachable_code)]
     pub fn with_backend(&self, f: impl BackendClosure) {
+        #[cfg(feature = "cpu-features-env")]
+        if let Some(ov) = env_backend_override() {
+            match ov.as_str() {
+                "soft" | "scalar" => return f.call_once::<soft::Backend>(),
+                #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(any(keccak_backend = "soft", keccak_backend = "avx2", keccak_backend = "avx512"))))]
+                "avx2" => if self.x86.0.get() { return f.call_once::<x86::Avx2Backend>(); },
+                #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(any(keccak_backend = "soft", keccak_backend = "avx2", keccak_backend = "avx512"))))]
+                "avx512" => if self.x86.1.get() { return f.call_once::<x86::Avx512Backend>(); },
+                #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
+                "sha3" => if self.armv8_sha3.get() {
+                    #[target_feature(enable = "sha3")]
+                    unsafe fn inner(f: impl BackendClosure) { f.call_once::<aarch64_sha3::Backend>(); }
+                    return unsafe { inner(f) };
+                },
+                _ => {}
+            }
+        }
+
         cfg_if::cfg_if!(
             if #[cfg(any(
                 keccak_backend = "simd128",
