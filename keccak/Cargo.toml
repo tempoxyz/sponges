@@ -35,7 +35,6 @@ unused_qualifications = "warn"
 level = "warn"
 check-cfg = [
     'cfg(keccak_backend, values("aarch64_sha3", "avx2", "avx512", "simd128", "simd256", "simd512", "soft"))',
-    'cfg(aeneas)',
 ]
 
 [lints.clippy]
@@ -46,7 +45,6 @@ cast_possible_wrap = "warn"
 cast_precision_loss = "warn"
 cast_sign_loss = "warn"
 checked_conversions = "warn"
-from_iter_instead_of_collect = "warn"
 implicit_saturating_sub = "warn"
 manual_assert = "warn"
 map_unwrap_or = "warn"

@@ -251,6 +251,8 @@ pub(super) unsafe fn p1600_avx512_lanes<const ROUNDS: usize>(s: &mut [[u64; 8]; 
     }
 }
 
+impl_first_block!(Lanes, round);
+
 /// Keccak-f1600 on eight lane-sliced states whose words from `RATE` on are zero, writing their
 /// first `OUT` words.
 ///
@@ -268,8 +270,7 @@ pub(super) unsafe fn first_block_avx512<const RATE: usize, const OUT: usize>(
         // SAFETY: each lane is 64 bytes
         a[i] = Lanes(unsafe { _mm512_loadu_si512(block[i].as_ptr().cast()) });
     }
-    let mut lanes = [Lanes::default(); OUT];
-    first_block!(Lanes, round, a, lanes);
+    let lanes = first_block::<OUT>(a);
     for i in 0..OUT {
         // SAFETY: as for the loads
         unsafe { _mm512_storeu_si512(out[i].as_mut_ptr().cast(), lanes[i].0) };
@@ -303,12 +304,11 @@ pub(super) unsafe fn first_block_iter_avx512<
     });
     #[allow(clippy::cast_possible_wrap, reason = "bit pattern")]
     let step_v = _mm512_set1_epi64(step as i64);
-    let mut out = [Lanes::default(); OUT];
 
     for _ in 0..times {
         let mut a = [Lanes::default(); PLEN];
         a[..RATE].copy_from_slice(&reg);
-        first_block!(Lanes, round, a, out);
+        let out = first_block::<OUT>(a);
         reg[AT..AT + OUT].copy_from_slice(&out);
         reg[CTR] = Lanes(_mm512_add_epi64(reg[CTR].0, step_v));
     }

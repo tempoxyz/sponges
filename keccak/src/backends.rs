@@ -104,18 +104,11 @@ pub trait Backend {
     fn get_par_f1600_lanes() -> ParLanesFn1600<Self> {
         |lanes| {
             let f = Self::get_par_f1600_slice();
-            let mut s = Array::<State1600, Self::ParLanesSize1600>::default();
-            for (k, st) in s.iter_mut().enumerate() {
-                for i in 0..PLEN {
-                    st[i] = lanes[i][k];
-                }
-            }
-            f(&mut s);
-            for (k, st) in s.iter().enumerate() {
-                for i in 0..PLEN {
-                    lanes[i][k] = st[i];
-                }
-            }
+            let mut states = Array::<State1600, Self::ParLanesSize1600>::from_fn(|k| {
+                core::array::from_fn(|i| lanes[i][k])
+            });
+            f(&mut states);
+            *lanes = core::array::from_fn(|i| Array::from_fn(|k| states[k][i]));
         }
     }
 
