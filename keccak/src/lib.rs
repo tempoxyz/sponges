@@ -14,6 +14,9 @@
     html_favicon_url = "https://raw.githubusercontent.com/RustCrypto/meta/master/logo.svg"
 )]
 
+#[cfg(feature = "cpu-features-env")]
+extern crate std;
+
 #[cfg(target_arch = "aarch64")]
 cpufeatures::new!(armv8_sha3_intrinsics, "sha3");
 #[cfg(all(
@@ -59,6 +62,21 @@ compile_error!("the avx2 backend requires an x86-64 target with avx2, bmi1, and 
 ))]
 compile_error!("the avx512 backend requires an x86-64 target with avx512f and avx512vl enabled");
 
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "sse2",
+    not(any(
+        keccak_backend = "soft",
+        keccak_backend = "avx2",
+        keccak_backend = "avx512"
+    ))
+))]
+#[derive(Debug, Copy, Clone)]
+struct X86Features {
+    avx2: x86_avx2::InitToken,
+    avx512: x86_avx512::InitToken,
+}
+
 /// Struct which handles switching between available backends.
 #[derive(Debug, Copy, Clone)]
 pub struct Keccak {
@@ -75,7 +93,7 @@ pub struct Keccak {
             keccak_backend = "avx512"
         ))
     ))]
-    x86: (x86_avx2::InitToken, x86_avx512::InitToken),
+    x86: X86Features,
 }
 
 impl Default for Keccak {
@@ -93,7 +111,10 @@ impl Default for Keccak {
                     keccak_backend = "avx512"
                 ))
             ))]
-            x86: (x86_avx2::init(), x86_avx512::init()),
+            x86: X86Features {
+                avx2: x86_avx2::init(),
+                avx512: x86_avx512::init(),
+            },
         }
     }
 }
@@ -111,6 +132,43 @@ impl Keccak {
     // The auto-detection code will not be reached if `keccak_backend` is set.
     #[allow(unreachable_code)]
     pub fn with_backend(&self, f: impl BackendClosure) {
+        #[cfg(feature = "cpu-features-env")]
+        if let Ok(ov) = std::env::var("KECCAK_CPU_FEATURES") {
+            match ov.trim().to_ascii_lowercase().as_str() {
+                "soft" | "scalar" => return f.call_once::<soft::Backend>(),
+                #[cfg(all(
+                    target_arch = "x86_64",
+                    target_feature = "sse2",
+                    not(any(
+                        keccak_backend = "soft",
+                        keccak_backend = "avx2",
+                        keccak_backend = "avx512"
+                    ))
+                ))]
+                "avx2" if self.x86.avx2.get() => return f.call_once::<x86::Avx2Backend>(),
+                #[cfg(all(
+                    target_arch = "x86_64",
+                    target_feature = "sse2",
+                    not(any(
+                        keccak_backend = "soft",
+                        keccak_backend = "avx2",
+                        keccak_backend = "avx512"
+                    ))
+                ))]
+                "avx512" if self.x86.avx512.get() => return f.call_once::<x86::Avx512Backend>(),
+                #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
+                "sha3" if self.armv8_sha3.get() => {
+                    #[target_feature(enable = "sha3")]
+                    unsafe fn inner(f: impl BackendClosure) {
+                        f.call_once::<aarch64_sha3::Backend>();
+                    }
+                    // SAFETY: we checked target feature availability above
+                    return unsafe { inner(f) };
+                }
+                _ => {}
+            }
+        }
+
         cfg_if::cfg_if!(
             if #[cfg(any(
                 keccak_backend = "simd128",
@@ -160,11 +218,10 @@ impl Keccak {
             ))
         ))]
         {
-            let (avx2, avx512) = self.x86;
-            if avx512.get() {
+            if self.x86.avx512.get() {
                 return f.call_once::<x86::Avx512Backend>();
             }
-            if avx2.get() {
+            if self.x86.avx2.get() {
                 return f.call_once::<x86::Avx2Backend>();
             }
         }

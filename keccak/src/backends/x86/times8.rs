@@ -251,6 +251,8 @@ pub(super) unsafe fn p1600_avx512_lanes<const ROUNDS: usize>(s: &mut [[u64; 8]; 
     }
 }
 
+impl_first_block!(Lanes, round);
+
 /// Keccak-f1600 on eight lane-sliced states whose words from `RATE` on are zero, writing their
 /// first `OUT` words.
 ///
@@ -268,11 +270,52 @@ pub(super) unsafe fn first_block_avx512<const RATE: usize, const OUT: usize>(
         // SAFETY: each lane is 64 bytes
         a[i] = Lanes(unsafe { _mm512_loadu_si512(block[i].as_ptr().cast()) });
     }
-    let mut lanes = [Lanes::default(); OUT];
-    first_block!(Lanes, round, a, lanes);
+    let lanes = first_block::<OUT>(a);
     for i in 0..OUT {
         // SAFETY: as for the loads
         unsafe { _mm512_storeu_si512(out[i].as_mut_ptr().cast(), lanes[i].0) };
+    }
+}
+
+/// Iterated first-block Keccak-f1600 on eight lane-sliced states with AVX-512F, keeping the
+/// `RATE`-word block resident in `zmm` registers across steps.
+///
+/// # Safety
+/// The CPU must support AVX-512F.
+#[target_feature(enable = "avx512f")]
+pub(super) unsafe fn first_block_iter_avx512<
+    const RATE: usize,
+    const OUT: usize,
+    const AT: usize,
+    const CTR: usize,
+>(
+    block: &mut [[u64; 8]; RATE],
+    step: u64,
+    times: usize,
+) {
+    const { assert!(RATE <= PLEN && OUT <= PLEN && AT + OUT <= RATE && CTR < RATE) };
+
+    if times == 0 {
+        return;
+    }
+    let mut reg: [Lanes; RATE] = core::array::from_fn(|i| {
+        // SAFETY: each lane is 64 bytes
+        Lanes(unsafe { _mm512_loadu_si512(block[i].as_ptr().cast()) })
+    });
+    #[allow(clippy::cast_possible_wrap, reason = "bit pattern")]
+    let step_v = _mm512_set1_epi64(step as i64);
+
+    for _ in 0..times {
+        let mut a = [Lanes::default(); PLEN];
+        a[..RATE].copy_from_slice(&reg);
+        let out = first_block::<OUT>(a);
+        reg[AT..AT + OUT].copy_from_slice(&out);
+        reg[CTR] = Lanes(_mm512_add_epi64(reg[CTR].0, step_v));
+    }
+
+    for i in 0..RATE {
+        // SAFETY: as for the loads
+        unsafe { _mm512_storeu_si512(block[i].as_mut_ptr().cast(), reg[i].0) };
     }
 }
 

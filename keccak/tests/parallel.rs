@@ -113,15 +113,74 @@ fn keccak_par_f1600_lanes_and_first_block() {
                     }
                     f1600(&mut st);
                     for i in 0..OUT {
-                        assert_eq!(out[i][k], st[i], "first_block<{RATE},{OUT}> mismatch at k={k} i={i}");
+                        assert_eq!(
+                            out[i][k], st[i],
+                            "first_block<{RATE},{OUT}> mismatch at k={k} i={i}"
+                        );
                     }
                 }
             }
+            check_first_block::<B, 0, 0>();
             check_first_block::<B, 17, 2>();
             check_first_block::<B, 17, 4>();
+            check_first_block::<B, 17, 5>();
             check_first_block::<B, 21, 8>();
+            check_first_block::<B, 25, 25>();
+
+            fn check_first_block_iter<
+                B: Backend,
+                const RATE: usize,
+                const OUT: usize,
+                const AT: usize,
+                const CTR: usize,
+            >(
+                step: u64,
+            ) {
+                let fb = B::get_par_f1600_first_block::<RATE, OUT>();
+                let fbi = B::get_par_f1600_first_block_iter::<RATE, OUT, AT, CTR>();
+                for times in [0usize, 1, 5, 15] {
+                    let mut got: [Array<u64, B::ParLanesSize1600>; RATE] = array::from_fn(|i| {
+                        Array::from_fn(|k| {
+                            ((k as u64 + 7).wrapping_mul(0x9e37_79b9_7f4a_7c15)) ^ ((i as u64) * 31)
+                        })
+                    });
+                    let mut expected = got.clone();
+                    let mut tmp: [Array<u64, B::ParLanesSize1600>; OUT] =
+                        array::from_fn(|_| Array::default());
+                    for _ in 0..times {
+                        fb(&expected, &mut tmp);
+                        expected[AT..AT + OUT].clone_from_slice(&tmp);
+                        for w in expected[CTR].iter_mut() {
+                            *w = w.wrapping_add(step);
+                        }
+                    }
+                    fbi(&mut got, step, times);
+                    assert_eq!(
+                        got, expected,
+                        "first_block_iter<{RATE},{OUT},{AT},{CTR}> mismatch at times={times}"
+                    );
+                }
+            }
+            check_first_block_iter::<B, 17, 0, 17, 0>(u64::MAX);
+            check_first_block_iter::<B, 17, 2, 6, 5>(1u64 << 32);
+            check_first_block_iter::<B, 17, 4, 6, 5>(1u64);
+            check_first_block_iter::<B, 21, 6, 4, 3>(0x100);
+            check_first_block_iter::<B, 17, 5, 12, 16>(u64::MAX);
         }
     }
 
     keccak::Keccak::new().with_backend(LanesClosure);
+
+    // Exercise the default transposition with more than one state, even on
+    // hosts where the selected backend implements its own lane permutation.
+    struct Fallback;
+    impl Backend for Fallback {
+        type ParSize1600 = hybrid_array::typenum::U1;
+        type ParLanesSize1600 = hybrid_array::typenum::U3;
+
+        fn get_p1600<const ROUNDS: usize>() -> keccak::Fn1600 {
+            |state| keccak::Keccak::new().with_p1600::<ROUNDS>(|f| f(state))
+        }
+    }
+    LanesClosure.call_once::<Fallback>();
 }
