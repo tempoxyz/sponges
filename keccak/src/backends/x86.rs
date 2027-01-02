@@ -12,48 +12,48 @@ use hybrid_array::{
     typenum::{U4, U8},
 };
 
-/// Keccak-f1600 on the state `$a` of `$lanes` values whose words from the rate on are zero,
-/// leaving its first `OUT` words in `$out`.
-///
-/// The first round is kept out of the loop so that the operations on zero words fold away, and
-/// when the output is within the first row the last round computes that row only. This is a
-/// macro so that it expands inside the functions that enable the target features.
+/// Define the first-block permutation for a lane type. Inline it into the
+/// callers that enable the corresponding target features.
 #[cfg(feature = "parallel")]
-macro_rules! first_block {
-    ($lanes:ty, $round:ident, $a:ident, $out:ident) => {{
-        use crate::backends::soft::LaneSize;
-        use crate::consts::F1600_ROUNDS;
+macro_rules! impl_first_block {
+    ($lanes:ty, $round:ident) => {
+        /// Permute a zero-padded block and return just its first `OUT` lanes.
+        #[inline(always)]
+        fn first_block<const OUT: usize>(mut a: [$lanes; PLEN]) -> [$lanes; OUT] {
+            // Keep the first round separate so operations on zero words fold away.
+            a = $round(&a, <$lanes>::RC[0]);
+            let (pairs, rest) = <$lanes>::RC[1..F1600_ROUNDS - 1].as_chunks::<2>();
+            for [rc0, rc1] in pairs {
+                a = $round(&$round(&a, *rc0), *rc1);
+            }
+            debug_assert!(rest.is_empty());
+            let rc = <$lanes>::RC[F1600_ROUNDS - 1];
 
-        $a = $round(&$a, <$lanes>::RC[0]);
-        let (pairs, rest) = <$lanes>::RC[1..F1600_ROUNDS - 1].as_chunks::<2>();
-        for [rc0, rc1] in pairs {
-            $a = $round(&$round(&$a, *rc0), *rc1);
+            let mut out = [<$lanes>::default(); OUT];
+            if OUT > 5 {
+                a = $round(&a, rc);
+                out.copy_from_slice(&a[..OUT]);
+            } else {
+                let mut c = [<$lanes>::default(); 5];
+                for x in 0..5 {
+                    c[x] = a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20];
+                }
+                // Row 0 after rho and pi is the diagonal of the state.
+                let mut b = [<$lanes>::default(); 5];
+                for x in 0..5 {
+                    let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1);
+                    b[x] = (a[6 * x] ^ d).rotate_left([0, 44, 43, 21, 14][x]);
+                }
+                for x in 0..OUT {
+                    out[x] = b[x] ^ (!b[(x + 1) % 5] & b[(x + 2) % 5]);
+                }
+                if let Some(first) = out.first_mut() {
+                    *first ^= rc;
+                }
+            }
+            out
         }
-        debug_assert!(rest.is_empty());
-        let rc = <$lanes>::RC[F1600_ROUNDS - 1];
-
-        if OUT > 5 {
-            $a = $round(&$a, rc);
-            $out.copy_from_slice(&$a[..OUT]);
-        } else {
-            let mut c = [<$lanes>::default(); 5];
-            for x in 0..5 {
-                c[x] = $a[x] ^ $a[x + 5] ^ $a[x + 10] ^ $a[x + 15] ^ $a[x + 20];
-            }
-            // Row 0 after rho and pi is the diagonal of the state.
-            let mut b = [<$lanes>::default(); 5];
-            for x in 0..5 {
-                let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1);
-                b[x] = ($a[6 * x] ^ d).rotate_left([0, 44, 43, 21, 14][x]);
-            }
-            for x in 0..OUT {
-                $out[x] = b[x] ^ (!b[(x + 1) % 5] & b[(x + 2) % 5]);
-            }
-            if let Some(first) = $out.first_mut() {
-                *first ^= rc;
-            }
-        }
-    }};
+    };
 }
 
 mod times4;
